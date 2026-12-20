@@ -44,3 +44,37 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.romtutworker.vocabpu
 
 `sender/vapid.json` (приватный VAPID-ключ) и `sender/subscription.json` не в git. Потеряли vapid.json:
 сгенерировать новые ключи, обновить публичный ключ в `docs/index.html` и заново подписать телефон.
+
+## Контейнер (Mac или Dell)
+
+Альтернатива launchd: тот же `send.js` в режиме `--loop` внутри Docker. Он просыпается каждые 10 минут
+и применяет те же правила (окно 9:00–21:00 по Варшаве, вероятность из `config.json`).
+Данные (`vapid.json`, `subscription.json`, `words.json`, `config.json`, лог) в образ не входят и
+подключаются томом из папки `sender/`.
+
+**Запускать только на одной машине**, иначе пуши придут дважды. На Mac сначала остановить launchd:
+
+```bash
+launchctl bootout gui/$(id -u)/com.romtutworker.vocabpush
+```
+
+Запуск из корня репозитория (на Dell нужно склонировать репозиторий и скопировать туда
+`sender/vapid.json` и `sender/subscription.json`):
+
+```bash
+docker compose up -d --build
+```
+
+```bash
+docker compose logs -f
+```
+
+```bash
+docker compose run --rm vocabpush node send.js --force
+```
+
+```bash
+docker compose down
+```
+
+Образ собирается под архитектуру машины (arm64 на Mac, amd64 на Dell), поэтому собирать его на той машине, где он работает.

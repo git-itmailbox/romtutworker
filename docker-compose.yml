@@ -1,0 +1,7 @@
+services:
+  vocabpush:
+    build: ./sender
+    image: vocabpush:latest
+    restart: unless-stopped
+    volumes:
+      - ./sender:/data
