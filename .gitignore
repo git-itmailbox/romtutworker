@@ -1,0 +1,6 @@
+sender/subscription.json
+sender/vapid.json
+sender/*.log
+logs/
+node_modules/
+.DS_Store

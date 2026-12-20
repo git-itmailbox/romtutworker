@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vocab Push</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1e3a5f">
+<style>
+  body { font-family: -apple-system, system-ui, sans-serif; margin: 0; padding: 24px; padding-top: max(24px, env(safe-area-inset-top));
+         background: #f4f6f9; color: #1b2430; }
+  .card { background: #fff; border-radius: 16px; padding: 32px 20px; text-align: center; box-shadow: 0 2px 12px rgba(0,0,0,.08); margin-bottom: 24px; }
+  .ru { font-size: 30px; font-weight: 600; }
+  .ro { font-size: 34px; font-weight: 700; color: #1e6b3a; margin-top: 20px; }
+  button { font-size: 17px; padding: 14px 20px; border: 0; border-radius: 12px; background: #1e3a5f; color: #fff; width: 100%; margin-top: 12px; }
+  button.secondary { background: #dfe5ee; color: #1b2430; }
+  textarea { width: 100%; box-sizing: border-box; height: 160px; font-family: ui-monospace, monospace; font-size: 12px; margin-top: 12px; }
+  .note { background: #fff4d6; border-radius: 12px; padding: 14px; margin-bottom: 16px; }
+  .muted { color: #6b7685; font-size: 14px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div id="card" class="card" hidden>
+  <div id="ru" class="ru"></div>
+  <div id="ro" class="ro" hidden></div>
+  <button id="reveal">Show answer</button>
+</div>
+
+<div id="install" class="note" hidden>
+  Open this page in Safari, tap Share, then "Add to Home Screen", and launch it from the home screen icon. Notifications only work there (iOS 16.4+).
+</div>
+
+<div id="setup">
+  <button id="subscribe">Allow notifications</button>
+  <p id="status" class="muted"></p>
+  <div id="subbox" hidden>
+    <textarea id="sub" readonly></textarea>
+    <button id="copy" class="secondary">Copy</button>
+  </div>
+</div>
+
+<script>
+const VAPID_PUBLIC_KEY = 'BGMHZTmfd7Klxv3LAF4JV_UqcJXjuZ6Fo8LKtx9U1aUjsrxPs_Fxb5xv9piZnArWhn3Xk1fOzY_wuDsPRDuxCDI';
+const $ = (id) => document.getElementById(id);
+const status = (t) => { $('status').textContent = t; };
+
+// Card from notification tap: ./?ru=...&ro=...
+const params = new URLSearchParams(location.search);
+if (params.get('ru')) {
+  $('ru').textContent = params.get('ru');
+  $('ro').textContent = params.get('ro') || '';
+  $('card').hidden = false;
+  $('reveal').onclick = () => { $('ro').hidden = false; $('reveal').hidden = true; };
+}
+
+const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+if (!standalone) $('install').hidden = false;
+
+function showSub(sub) {
+  $('sub').value = JSON.stringify(sub.toJSON(), null, 2);
+  $('subbox').hidden = false;
+}
+
+function urlB64ToUint8Array(b64) {
+  const pad = '='.repeat((4 - b64.length % 4) % 4);
+  const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+
+let regPromise = null;
+if (supported) {
+  regPromise = navigator.serviceWorker.register('sw.js');
+  regPromise.then((reg) => reg.pushManager.getSubscription()).then((sub) => {
+    if (sub) { showSub(sub); status('Subscribed. Copy the JSON into sender/subscription.json on the Mac.'); }
+  }).catch((e) => status('Service worker error: ' + e.message));
+} else {
+  status(standalone ? 'Push is not supported here (needs iOS 16.4+).' : '');
+}
+
+$('subscribe').onclick = async () => {
+  if (!supported) { status('Push is not supported. Launch from the home screen icon (iOS 16.4+).'); return; }
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { status('Permission: ' + perm + '. Enable it in Settings > Notifications.'); return; }
+    const reg = await regPromise;
+    const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlB64ToUint8Array(VAPID_PUBLIC_KEY)
+    });
+    showSub(sub);
+    status('Subscribed. Copy the JSON into sender/subscription.json on the Mac.');
+  } catch (e) {
+    status('Subscribe failed: ' + e.message);
+  }
+};
+
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('sub').value); }
+  catch (e) { $('sub').select(); document.execCommand('copy'); }
+  $('copy').textContent = 'Copied';
+  setTimeout(() => { $('copy').textContent = 'Copy'; }, 1500);
+};
+</script>
+</body>
+</html>
