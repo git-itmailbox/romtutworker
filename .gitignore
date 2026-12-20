@@ -4,3 +4,4 @@ sender/*.log
 logs/
 node_modules/
 .DS_Store
+sender/state.json
