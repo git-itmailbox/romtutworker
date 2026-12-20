@@ -3,66 +3,18 @@
 Около 5 пушей в день на iPhone: русское слово, по тапу румынский перевод.
 
 - Страничка (PWA): `docs/`, опубликована на https://git-itmailbox.github.io/romtutworker/
-- Отправщик: `sender/send.js`, запускается через launchd каждые 10 минут с 9:00 до 21:00 (Europe/Warsaw) и шлёт пуш с вероятностью 1/15.
+- Отправщик: `sender/send.js` в Docker-контейнере. Каждые 10 минут с 9:00 до 21:00 (Europe/Warsaw)
+  бросает кубик и с вероятностью 1/15 шлёт пуш. Расписание живёт только внутри контейнера:
+  контейнер остановлен, значит ничего не запускается.
 
-## Добавить слова
-
-Дописать в `sender/words.json` строки вида `{"ru": "...", "ro": "..."}`. Перезапуск не нужен.
-Шаблон заголовка, тело пуша и вероятность лежат в `sender/config.json`.
-
-## Отправить пуш сейчас
-
-```bash
-~/.nvm/versions/node/v22.22.2/bin/node sender/send.js --force
-```
-
-## Протухшая подписка
-
-В `sender/push.log` появится строка `SUBSCRIPTION EXPIRED`. Открыть приложение на iPhone, нажать
-Allow notifications, затем Copy и заменить содержимое `sender/subscription.json`.
-
-## Логи
-
-- `sender/push.log`: отправленные пуши и ошибки (пропуски не пишутся).
-- `sender/launchd.log`: stdout и stderr от launchd.
-
-## Расписание
-
-Файл `launchd/com.romtutworker.vocabpush.plist`, установлен в `~/Library/LaunchAgents/`.
-
-```bash
-launchctl bootout gui/$(id -u)/com.romtutworker.vocabpush
-```
-
-```bash
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.romtutworker.vocabpush.plist
-```
-
-Первая команда останавливает, вторая запускает снова. Если Node обновится через nvm, поправить путь к node в plist.
-
-## Секреты
-
-`sender/vapid.json` (приватный VAPID-ключ) и `sender/subscription.json` не в git. Потеряли vapid.json:
-сгенерировать новые ключи, обновить публичный ключ в `docs/index.html` и заново подписать телефон.
-
-## Контейнер (Mac или Dell)
-
-Альтернатива launchd: тот же `send.js` в режиме `--loop` внутри Docker. Он просыпается каждые 10 минут
-и применяет те же правила (окно 9:00–21:00 по Варшаве, вероятность из `config.json`).
-Данные (`vapid.json`, `subscription.json`, `words.json`, `config.json`, лог) в образ не входят и
-подключаются томом из папки `sender/`.
-
-**Запускать только на одной машине**, иначе пуши придут дважды. На Mac сначала остановить launchd:
-
-```bash
-launchctl bootout gui/$(id -u)/com.romtutworker.vocabpush
-```
-
-Запуск из корня репозитория (на Dell нужно склонировать репозиторий и скопировать туда
-`sender/vapid.json` и `sender/subscription.json`):
+## Управление (из корня репозитория)
 
 ```bash
 docker compose up -d --build
+```
+
+```bash
+docker compose stop
 ```
 
 ```bash
@@ -73,8 +25,39 @@ docker compose logs -f
 docker compose run --rm vocabpush node send.js --force
 ```
 
-```bash
-docker compose down
-```
+- `up -d --build`: запустить (или пересобрать после правки `send.js`).
+- `stop`: остановить, пуши прекращаются полностью. `up -d` возобновляет.
+- `logs -f`: лог отправок.
+- `run --rm ... --force`: отправить пуш прямо сейчас.
 
-Образ собирается под архитектуру машины (arm64 на Mac, amd64 на Dell), поэтому собирать его на той машине, где он работает.
+Политика `restart: unless-stopped`: контейнер сам поднимается вместе с Docker Desktop, если его не
+остановили вручную. Docker Desktop должен быть запущен, иначе пушей нет.
+
+**Запускать только на одной машине** (Mac или Dell), иначе пуши придут дважды. На другой машине:
+склонировать репозиторий, положить в `sender/` файлы `vapid.json` и `subscription.json` (их нет в git),
+выполнить `docker compose up -d --build`. Образ собирается под архитектуру машины.
+
+## Добавить слова
+
+Дописать в `sender/words.json` строки вида `{"ru": "...", "ro": "..."}`. Перезапуск не нужен,
+файл читается при каждой попытке (папка `sender/` подключена в контейнер как `/data`).
+Шаблон заголовка, тело пуша и вероятность лежат в `sender/config.json`.
+
+## Протухшая подписка
+
+В логе появится строка `SUBSCRIPTION EXPIRED`. Открыть приложение на iPhone, нажать
+Allow notifications, затем Copy и заменить содержимое `sender/subscription.json`.
+
+## Логи
+
+`sender/push.log` и `docker compose logs`: отправленные пуши и ошибки (пропуски не пишутся).
+
+## Без Docker
+
+`node sender/send.js` делает одну попытку (кубик и окно времени), `--loop` работает бесконечно.
+Можно повесить первый вариант на cron, launchd или systemd-таймер раз в 10 минут.
+
+## Секреты
+
+`sender/vapid.json` (приватный VAPID-ключ) и `sender/subscription.json` не в git и не в образе. Потеряли vapid.json:
+сгенерировать новые ключи, обновить публичный ключ в `docs/index.html` и заново подписать телефон.

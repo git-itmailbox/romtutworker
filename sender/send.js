@@ -1,5 +1,5 @@
 // Sends one vocab push with probability from config.json, only 09:00-21:00 Warsaw time.
-// Usage: node send.js [--force]   one run (launchd calls this every 10 min)
+// Usage: node send.js [--force]   one run (for cron/launchd every 10 min)
 //        node send.js --loop      run forever, one roll at every 10-minute mark (container mode)
 // Data files live in DATA_DIR (default: this folder).
 const fs = require('fs');
